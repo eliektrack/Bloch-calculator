@@ -1,0 +1,505 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Qubit (a,b) → Bloch Angles (θ, φ) Calculator</title>
+  <style>
+    body { font-family: system-ui, Arial, sans-serif; max-width: 980px; margin: 24px auto; padding: 0 16px; line-height: 1.4; }
+    h1 { font-size: 1.35rem; margin-bottom: 6px; }
+    h2 { font-size: 1.1rem; margin: 0 0 8px; }
+    .small { color: #555; font-size: 0.95rem; }
+    .card { border: 1px solid #ddd; border-radius: 12px; padding: 16px; margin: 14px 0; }
+    .row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    label { display: block; font-weight: 600; margin-bottom: 6px; }
+    input, select, button, textarea { width: 100%; padding: 10px; border: 1px solid #ccc; border-radius: 10px; font-size: 1rem; }
+    textarea { resize: vertical; }
+    button { cursor: pointer; font-weight: 700; }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace; }
+    .out { background: #fafafa; }
+    .err { color: #b00020; font-weight: 700; }
+    .ok { color: #136f2d; font-weight: 700; }
+    .footer { margin-top: 10px; font-size: 0.92rem; color: #444; }
+    .pill { display: inline-block; padding: 2px 8px; border-radius: 999px; background: #f1f1f1; font-size: 0.9rem; }
+    .tabs { display: flex; gap: 8px; flex-wrap: wrap; margin: 8px 0 0; }
+    .tab { padding: 8px 10px; border-radius: 999px; border: 1px solid #ccc; background: #fff; font-weight: 700; cursor: pointer; }
+    .tab.active { background: #f1f1f1; }
+    .hidden { display: none; }
+    canvas { width: 100%; height: auto; border: 1px solid #e3e3e3; border-radius: 12px; background: #fff; }
+    .subgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  </style>
+</head>
+<body>
+  <h1>Single-Qubit Bloch Angle Calculator</h1>
+  <div class="small">
+    Enter coefficients <span class="mono">a</span> and <span class="mono">b</span> for
+    <span class="mono">|ψ⟩ = a|0⟩ + b|1⟩</span>. The tool normalizes automatically and outputs Bloch angles
+    <span class="mono">θ</span> (polar) and <span class="mono">φ</span> (azimuth), plus the Bloch vector <span class="mono">(x,y,z)</span>.
+  </div>
+
+  <div class="card">
+    <h2>Inputs</h2>
+
+    <div class="tabs" role="tablist" aria-label="Input mode tabs">
+      <button class="tab active" id="tabComplex" type="button">Complex-text mode</button>
+      <button class="tab" id="tabParts" type="button">Real/Imag mode</button>
+    </div>
+
+    <!-- Complex-text mode -->
+    <div id="panelComplex" style="margin-top: 12px;">
+      <div class="row">
+        <div>
+          <label for="aInput">a (complex)</label>
+          <input id="aInput" class="mono" value="1/sqrt(2)" placeholder="Examples: 0.3+0.4i, -0.7i, 1/sqrt(2), 0.5-0.5i" />
+        </div>
+        <div>
+          <label for="bInput">b (complex)</label>
+          <input id="bInput" class="mono" value="i/sqrt(2)" placeholder="Examples: 0.3+0.4i, -0.7i, i/sqrt(2), 0.5-0.5i" />
+        </div>
+      </div>
+      <div class="small" style="margin-top: 8px;">
+        Accepted: <span class="mono">0.3+0.4i</span>, <span class="mono">-0.7i</span>, <span class="mono">1/sqrt(2)</span>, <span class="mono">i/sqrt(2)</span>. Use <span class="mono">i</span> (not j).
+      </div>
+    </div>
+
+    <!-- Real/Imag mode -->
+    <div id="panelParts" class="hidden" style="margin-top: 12px;">
+      <div class="row">
+        <div>
+          <label>a (real, imag)</label>
+          <div class="subgrid">
+            <input id="aRe" class="mono" value="0.70710678" placeholder="a real" />
+            <input id="aIm" class="mono" value="0" placeholder="a imag" />
+          </div>
+        </div>
+        <div>
+          <label>b (real, imag)</label>
+          <div class="subgrid">
+            <input id="bRe" class="mono" value="0" placeholder="b real" />
+            <input id="bIm" class="mono" value="0.70710678" placeholder="b imag" />
+          </div>
+        </div>
+      </div>
+      <div class="small" style="margin-top: 8px;">
+        Tip: Enter decimals here. (This mode does not evaluate <span class="mono">sqrt(...)</span> expressions.)
+      </div>
+    </div>
+
+    <div style="margin-top: 12px;" class="row">
+      <div>
+        <label for="units">Angle units</label>
+        <select id="units">
+          <option value="rad">Radians</option>
+          <option value="deg" selected>Degrees</option>
+        </select>
+      </div>
+      <div>
+        <label for="wrapPhi">Wrap φ to</label>
+        <select id="wrapPhi">
+          <option value="pi">(-π, π]</option>
+          <option value="2pi" selected>[0, 2π)</option>
+        </select>
+      </div>
+    </div>
+
+    <div style="margin-top: 12px;" class="row">
+      <button id="computeBtn" type="button">Compute θ, φ, and Bloch vector</button>
+      <button id="exampleBtn" type="button">Load example (a=1/√2, b=i/√2)</button>
+    </div>
+
+    <div id="status" class="footer"></div>
+  </div>
+
+  <div class="card">
+    <h2>Results</h2>
+
+    <div class="row">
+      <div>
+        <label>Normalized a (global phase removed)</label>
+        <textarea id="aNorm" class="mono out" rows="2" readonly></textarea>
+      </div>
+      <div>
+        <label>Normalized b (global phase removed)</label>
+        <textarea id="bNorm" class="mono out" rows="2" readonly></textarea>
+      </div>
+    </div>
+
+    <div style="margin-top: 12px;" class="row">
+      <div>
+        <label>θ (polar)</label>
+        <input id="thetaOut" class="mono out" readonly />
+      </div>
+      <div>
+        <label>φ (azimuth)</label>
+        <input id="phiOut" class="mono out" readonly />
+      </div>
+    </div>
+
+    <div style="margin-top: 12px;" class="row">
+      <div>
+        <label>Bloch vector x, y, z</label>
+        <input id="blochOut" class="mono out" readonly />
+      </div>
+      <div>
+        <label>Probability check |a|² + |b|²</label>
+        <input id="normCheck" class="mono out" readonly />
+      </div>
+    </div>
+
+    <div style="margin-top: 10px;" class="small">
+      <span class="pill">Formulas used</span>
+      <div class="mono" style="margin-top: 6px;">
+        θ = 2 arccos(|a|) <br/>
+        φ = arg(b) − arg(a)  (relative phase; global phase removed) <br/><br/>
+        Bloch vector: x = sin(θ) cos(φ), y = sin(θ) sin(φ), z = cos(θ)
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Visualization</h2>
+    <div class="row">
+      <div>
+        <label>Bloch sphere: simple 2D projection (equator) + z indicator</label>
+        <canvas id="viz" width="560" height="420"></canvas>
+        <div class="small" style="margin-top: 8px;">
+          The circle shows the <span class="mono">x-y</span> plane projection (equator). The dot is at <span class="mono">(x,y)</span>.
+          The vertical bar shows <span class="mono">z</span> (north/south).
+        </div>
+      </div>
+      <div>
+        <label>Interpretation quick guide</label>
+        <div class="small">
+          <ul>
+            <li><span class="mono">θ = 0</span> ⇒ state near <span class="mono">|0⟩</span> (north pole, z≈+1)</li>
+            <li><span class="mono">θ = π</span> ⇒ state near <span class="mono">|1⟩</span> (south pole, z≈−1)</li>
+            <li><span class="mono">θ = π/2</span> ⇒ on the equator (equal |0⟩ and |1⟩ magnitudes)</li>
+            <li><span class="mono">φ</span> sets the phase (rotation around z-axis)</li>
+          </ul>
+          <div class="small">
+            Note: global phase does not affect the Bloch sphere. This tool removes it automatically.
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card small">
+    <h2>Hosting on GitHub Pages (student-friendly)</h2>
+    <ol>
+      <li>Create a free GitHub account (if needed).</li>
+      <li>Create a new repository (example name: <span class="mono">bloch-calculator</span>).</li>
+      <li>Upload this HTML file as <span class="mono">index.html</span>.</li>
+      <li>In the repo: <b>Settings</b> → <b>Pages</b> → “Build and deployment”:</li>
+      <li>Source: <b>Deploy from a branch</b>. Branch: <b>main</b>. Folder: <b>/ (root)</b>. Save.</li>
+      <li>Wait a moment, then GitHub will show your site URL (students can open it in a browser).</li>
+    </ol>
+    <div class="small">Tip: If your file isn’t named <span class="mono">index.html</span>, GitHub Pages won’t load it automatically.</div>
+  </div>
+
+<script>
+/* ---------- Complex numbers ---------- */
+function Complex(re, im) { this.re = re; this.im = im; }
+Complex.prototype.abs = function() { return Math.hypot(this.re, this.im); };
+Complex.prototype.arg = function() { return Math.atan2(this.im, this.re); };
+Complex.prototype.mul = function(other) {
+  return new Complex(
+    this.re * other.re - this.im * other.im,
+    this.re * other.im + this.im * other.re
+  );
+};
+Complex.prototype.divScalar = function(s) { return new Complex(this.re / s, this.im / s); };
+Complex.prototype.conj = function() { return new Complex(this.re, -this.im); };
+Complex.prototype.toString = function(precision=6) {
+  const r = roundNice(this.re, precision);
+  const i = roundNice(this.im, precision);
+  if (Math.abs(i) < 1e-12) return `${r}`;
+  if (Math.abs(r) < 1e-12) return `${i}i`;
+  const sign = (i >= 0) ? "+" : "-";
+  return `${r}${sign}${Math.abs(i)}i`;
+};
+
+function roundNice(x, precision=6) {
+  const s = Number.parseFloat(x.toFixed(precision));
+  return (Object.is(s, -0) ? 0 : s);
+}
+
+/* ---------- Safe-ish real expression evaluator (sqrt, fractions) ---------- */
+function evalRealExpr(expr) {
+  const cleaned = expr.replace(/\s+/g, "");
+  if (!/^[0-9+\-*/().sqrt]+$/.test(cleaned)) {
+    throw new Error("Invalid characters in real expression.");
+  }
+  const js = cleaned.replace(/sqrt\(/g, "Math.sqrt(");
+  // eslint-disable-next-line no-new-func
+  const val = Function(`"use strict"; return (${js});`)();
+  if (!Number.isFinite(val)) throw new Error("Expression did not evaluate to a finite number.");
+  return val;
+}
+
+function findSplitIndex(s) {
+  let depth = 0, idx = -1;
+  for (let i = 1; i < s.length; i++) {
+    const c = s[i];
+    if (c === "(") depth++;
+    else if (c === ")") depth--;
+    else if ((c === "+" || c === "-") && depth === 0) idx = i;
+  }
+  return idx;
+}
+
+function parseComplex(input) {
+  let s = input.trim().toLowerCase().replace(/\s+/g, "");
+  if (s.length === 0) throw new Error("Empty input.");
+  s = s.replace(/j/g, "i");
+
+  if (s.includes("i")) {
+    if (s === "i" || s === "+i") return new Complex(0, 1);
+    if (s === "-i") return new Complex(0, -1);
+
+    s = s.replace(/^i/, "1i").replace(/\+i/g, "+1i").replace(/\-i/g, "-1i");
+
+    const idx = findSplitIndex(s);
+    if (idx === -1) {
+      const coefExpr = s.replace(/i/g, "");
+      const im = evalRealExpr(coefExpr);
+      return new Complex(0, im);
+    } else {
+      const realExpr = s.slice(0, idx);
+      const imagExprWithI = s.slice(idx);
+      const imagCoefExpr = imagExprWithI.replace(/i/g, "");
+      const re = evalRealExpr(realExpr);
+      const im = evalRealExpr(imagCoefExpr);
+      return new Complex(re, im);
+    }
+  }
+  return new Complex(evalRealExpr(s), 0);
+}
+
+/* ---------- Angle helpers ---------- */
+function wrapAngle(phi, mode) {
+  const twoPi = 2 * Math.PI;
+  if (mode === "2pi") return ((phi % twoPi) + twoPi) % twoPi;
+  phi = ((phi + Math.PI) % (2*Math.PI) + (2*Math.PI)) % (2*Math.PI) - Math.PI;
+  if (phi <= -Math.PI + 1e-12) phi = Math.PI;
+  return phi;
+}
+function formatAngle(x, units) {
+  if (units === "deg") return `${roundNice(x * 180 / Math.PI, 6)}°`;
+  return `${roundNice(x, 6)} rad`;
+}
+function setStatus(msg, ok=true) {
+  const el = document.getElementById("status");
+  el.innerHTML = ok ? `<span class="ok">✔</span> ${msg}` : `<span class="err">✖</span> ${msg}`;
+}
+
+/* ---------- Bloch vector & visualization ---------- */
+function blochFromAngles(theta, phi) {
+  const x = Math.sin(theta) * Math.cos(phi);
+  const y = Math.sin(theta) * Math.sin(phi);
+  const z = Math.cos(theta);
+  return {x, y, z};
+}
+
+function drawViz(bloch, theta, phi) {
+  const c = document.getElementById("viz");
+  const ctx = c.getContext("2d");
+  const W = c.width, H = c.height;
+
+  // Clear
+  ctx.clearRect(0, 0, W, H);
+
+  // Layout
+  const cx = W * 0.35, cy = H * 0.52;
+  const R = Math.min(W, H) * 0.33;
+
+  // Circle (equator projection)
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = "#333";
+  ctx.beginPath();
+  ctx.arc(cx, cy, R, 0, 2*Math.PI);
+  ctx.stroke();
+
+  // Axes
+  ctx.lineWidth = 1;
+  ctx.strokeStyle = "#777";
+  ctx.beginPath(); ctx.moveTo(cx-R, cy); ctx.lineTo(cx+R, cy); ctx.stroke(); // x-axis
+  ctx.beginPath(); ctx.moveTo(cx, cy-R); ctx.lineTo(cx, cy+R); ctx.stroke(); // y-axis
+
+  // Labels
+  ctx.fillStyle = "#333";
+  ctx.font = "16px ui-monospace, Menlo, Consolas, monospace";
+  ctx.fillText("x", cx+R+10, cy+5);
+  ctx.fillText("y", cx-5, cy-R-10);
+
+  // Dot at (x,y) projection
+  const px = cx + bloch.x * R;
+  const py = cy - bloch.y * R;
+  ctx.fillStyle = "#0b5fff";
+  ctx.beginPath();
+  ctx.arc(px, py, 7, 0, 2*Math.PI);
+  ctx.fill();
+
+  // Draw radius line to dot
+  ctx.strokeStyle = "#0b5fff";
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(cx, cy);
+  ctx.lineTo(px, py);
+  ctx.stroke();
+
+  // Z indicator bar
+  const barX = W * 0.78;
+  const barTop = H * 0.18;
+  const barBot = H * 0.86;
+  const barH = barBot - barTop;
+
+  ctx.strokeStyle = "#333";
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(barX, barTop);
+  ctx.lineTo(barX, barBot);
+  ctx.stroke();
+
+  // z ticks
+  ctx.strokeStyle = "#777";
+  ctx.lineWidth = 1;
+  for (let t = 0; t <= 4; t++) {
+    const y = barTop + (t/4)*barH;
+    ctx.beginPath();
+    ctx.moveTo(barX-8, y);
+    ctx.lineTo(barX+8, y);
+    ctx.stroke();
+  }
+  ctx.fillStyle = "#333";
+  ctx.fillText("z", barX+14, barTop+6);
+  ctx.fillText("+1", barX+16, barTop+18);
+  ctx.fillText("0",  barX+16, barTop + barH/2 + 6);
+  ctx.fillText("-1", barX+16, barBot+6);
+
+  // z marker (z in [-1,1] => map to bar)
+  const zY = barTop + ((1 - bloch.z)/2) * barH;
+  ctx.fillStyle = "#0b5fff";
+  ctx.beginPath();
+  ctx.arc(barX, zY, 7, 0, 2*Math.PI);
+  ctx.fill();
+
+  // Text readout
+  ctx.fillStyle = "#111";
+  ctx.font = "14px system-ui, Arial, sans-serif";
+  ctx.fillText(`θ = ${roundNice(theta,6)} rad,  φ = ${roundNice(phi,6)} rad`, 16, 24);
+  ctx.fillText(`Bloch (x,y,z) = (${roundNice(bloch.x,6)}, ${roundNice(bloch.y,6)}, ${roundNice(bloch.z,6)})`, 16, 46);
+}
+
+/* ---------- Main compute ---------- */
+function readInputs() {
+  const complexMode = !document.getElementById("panelComplex").classList.contains("hidden");
+  if (complexMode) {
+    const aStr = document.getElementById("aInput").value;
+    const bStr = document.getElementById("bInput").value;
+    return { a: parseComplex(aStr), b: parseComplex(bStr) };
+  } else {
+    const aRe = Number(document.getElementById("aRe").value);
+    const aIm = Number(document.getElementById("aIm").value);
+    const bRe = Number(document.getElementById("bRe").value);
+    const bIm = Number(document.getElementById("bIm").value);
+    if (![aRe,aIm,bRe,bIm].every(Number.isFinite)) throw new Error("Real/imag inputs must be valid numbers.");
+    return { a: new Complex(aRe, aIm), b: new Complex(bRe, bIm) };
+  }
+}
+
+function compute() {
+  try {
+    const units = document.getElementById("units").value;
+    const wrapPhiMode = document.getElementById("wrapPhi").value;
+
+    let {a, b} = readInputs();
+
+    const norm = Math.hypot(a.abs(), b.abs());
+    if (norm < 1e-15) throw new Error("Both a and b are zero. Invalid state.");
+
+    // Normalize
+    a = a.divScalar(norm);
+    b = b.divScalar(norm);
+
+    // Remove global phase by making 'a' real and ≥ 0 when possible
+    const phase = -a.arg();
+    const rot = new Complex(Math.cos(phase), Math.sin(phase)); // e^{i*phase}
+    a = a.mul(rot);
+    b = b.mul(rot);
+
+    // Clean tiny numbers
+    if (Math.abs(a.im) < 1e-12) a.im = 0;
+    if (Math.abs(b.re) < 1e-12) b.re = 0;
+    if (Math.abs(b.im) < 1e-12) b.im = 0;
+
+    // θ and φ
+    const theta = 2 * Math.acos(Math.min(1, Math.max(0, a.abs())));
+    let phi = b.arg(); // since arg(a) ~ 0 now
+    phi = wrapAngle(phi, wrapPhiMode);
+
+    // Bloch vector
+    const bloch = blochFromAngles(theta, phi);
+
+    // Norm check after normalization (should be 1)
+    const check = a.abs()**2 + b.abs()**2;
+
+    // Output
+    document.getElementById("aNorm").value = a.toString();
+    document.getElementById("bNorm").value = b.toString();
+    document.getElementById("thetaOut").value = formatAngle(theta, units);
+    document.getElementById("phiOut").value = formatAngle(phi, units);
+    document.getElementById("blochOut").value =
+      `x=${roundNice(bloch.x,6)}, y=${roundNice(bloch.y,6)}, z=${roundNice(bloch.z,6)}`;
+    document.getElementById("normCheck").value = `${roundNice(check, 8)}`;
+
+    drawViz(bloch, theta, phi);
+    setStatus("Computed successfully. (State normalized; global phase removed.)", true);
+  } catch (e) {
+    ["aNorm","bNorm","thetaOut","phiOut","blochOut","normCheck"].forEach(id => document.getElementById(id).value = "");
+    setStatus(e.message || String(e), false);
+  }
+}
+
+/* ---------- Tab logic ---------- */
+function setTab(mode) {
+  const tabComplex = document.getElementById("tabComplex");
+  const tabParts = document.getElementById("tabParts");
+  const panelComplex = document.getElementById("panelComplex");
+  const panelParts = document.getElementById("panelParts");
+
+  if (mode === "complex") {
+    tabComplex.classList.add("active");
+    tabParts.classList.remove("active");
+    panelComplex.classList.remove("hidden");
+    panelParts.classList.add("hidden");
+  } else {
+    tabParts.classList.add("active");
+    tabComplex.classList.remove("active");
+    panelParts.classList.remove("hidden");
+    panelComplex.classList.add("hidden");
+  }
+  compute();
+}
+
+function loadExample() {
+  // a=1/sqrt(2), b=i/sqrt(2) -> θ=90°, φ=90° (degrees)
+  document.getElementById("aInput").value = "1/sqrt(2)";
+  document.getElementById("bInput").value = "i/sqrt(2)";
+  document.getElementById("aRe").value = "0.70710678";
+  document.getElementById("aIm").value = "0";
+  document.getElementById("bRe").value = "0";
+  document.getElementById("bIm").value = "0.70710678";
+  compute();
+}
+
+document.getElementById("computeBtn").addEventListener("click", compute);
+document.getElementById("exampleBtn").addEventListener("click", loadExample);
+document.getElementById("tabComplex").addEventListener("click", () => setTab("complex"));
+document.getElementById("tabParts").addEventListener("click", () => setTab("parts"));
+
+// Initial draw
+loadExample();
+</script>
+</body>
+</html>
